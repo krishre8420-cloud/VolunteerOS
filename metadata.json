@@ -1,0 +1,6 @@
+{
+  "name": "VolunteerOS",
+  "description": "Smart volunteer and resource coordination platform connecting people who need help with verified volunteers, supply depots, and human-approved task assignments.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
