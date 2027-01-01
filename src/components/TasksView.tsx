@@ -364,7 +364,8 @@ export function TasksView({
                 <dd className="mt-0.5 font-mono text-slate-800 tabular-nums">
                   {selectedTask.allocatedResources.food} food ·{' '}
                   {selectedTask.allocatedResources.water} water ·{' '}
-                  {selectedTask.allocatedResources.blankets} blankets
+                  {selectedTask.allocatedResources.blankets} blankets ·{' '}
+                  {selectedTask.allocatedResources.transport} transport
                 </dd>
               </div>
               <div>

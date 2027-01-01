@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Menu, Plus } from 'lucide-react';
 import { NavSection } from './types';
 import { useVolunteerOSStore } from './hooks/useVolunteerOSStore';
@@ -63,13 +63,18 @@ export default function App() {
   const [showNewRequestModal, setShowNewRequestModal] = useState(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
-  const notify = (message: string, tone: 'success' | 'info' = 'success') => {
-    setToast({ id: String(Date.now()), message, tone });
-  };
+  const notify = useCallback(
+    (message: string, tone: 'success' | 'info' | 'error' = 'success') => {
+      setToast({ id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, message, tone });
+    },
+    []
+  );
+
+  const dismissToast = useCallback(() => setToast(null), []);
 
   const navigateTo = (section: NavSection, requestId?: string) => {
     setActiveSection(section);
-    if (requestId) setFocusedRequestId(requestId);
+    setFocusedRequestId(requestId);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -180,9 +185,14 @@ export default function App() {
               requests={state.requests}
               volunteers={state.volunteers}
               depots={state.depots}
+              tasks={state.tasks}
               initialRequestId={focusedRequestId}
               onProposeAssignment={(input) => {
-                store.proposeAssignment(input);
+                const res = store.proposeAssignment(input);
+                if (!res.ok) {
+                  notify(res.error ?? 'Unable to propose assignment.', 'error');
+                  return;
+                }
                 notify(
                   'Assignment proposal sent to Admin Panel for coordinator approval.',
                   'info'
@@ -213,13 +223,19 @@ export default function App() {
               resources={state.resources}
               depots={state.depots}
               onAdjustStock={(id, delta, reason) => {
-                store.adjustResourceStock(id, delta, reason);
+                const res = store.adjustResourceStock(id, delta, reason);
+                if (!res.ok) {
+                  notify(res.error ?? 'Unable to adjust stock.', 'error');
+                  return;
+                }
                 notify(delta > 0 ? 'Stock increased.' : 'Stock adjusted.');
               }}
               onTransfer={(input) => {
-                const ok = store.transferResource(input);
-                if (ok) notify(`Transferred ${input.quantity} ${input.category} units.`);
-                return ok;
+                const res = store.transferResource(input);
+                if (res.ok) {
+                  notify(`Transferred ${input.quantity} ${input.category} units.`);
+                }
+                return res;
               }}
             />
           )}
@@ -231,7 +247,11 @@ export default function App() {
               requests={state.requests}
               depots={state.depots}
               onTransitionStatus={(id, next) => {
-                store.transitionTaskStatus(id, next);
+                const res = store.transitionTaskStatus(id, next);
+                if (!res.ok) {
+                  notify(res.error ?? 'Unable to update task status.', 'error');
+                  return;
+                }
                 notify(`Task ${id} updated to ${next.replace('_', ' ')}.`);
               }}
               onUpdateNotes={(id, notes) => {
@@ -262,7 +282,11 @@ export default function App() {
                 notify(`Updated urgency for ${id}.`);
               }}
               onApproveProposal={(id, note) => {
-                store.approveProposal(id, note);
+                const res = store.approveProposal(id, note);
+                if (!res.ok) {
+                  notify(res.error ?? 'Unable to approve proposal.', 'error');
+                  return;
+                }
                 notify(`Approved ${id} and reserved supplies from depot.`);
               }}
               onRejectProposal={(id, reason) => {
@@ -279,7 +303,7 @@ export default function App() {
         </main>
       </div>
 
-      <Toast toast={toast} onDismiss={() => setToast(null)} />
+      <Toast toast={toast} onDismiss={dismissToast} />
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { useRef, useState, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import {
   AssignmentTask,
   HelpRequest,
@@ -59,12 +59,29 @@ export function CityMapSvg({
   const dragStartRef = useRef<{ x: number; y: number; ox: number; oy: number } | null>(null);
   const [isDragging, setIsDragging] = useState(false);
 
+  const svgRef = useRef<SVGSVGElement | null>(null);
   const zoom = controlledZoom ?? internalZoom;
   const pan = controlledPan ?? internalPan;
   const setPan = onPanChange ?? setInternalPan;
 
+  useEffect(() => {
+    const el = svgRef.current;
+    if (!el || !interactivePanZoom) return;
+    const onNativeWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const delta = e.deltaY < 0 ? 0.15 : -0.15;
+      if (onZoomChange) {
+        onZoomChange(Math.max(0.8, Math.min(2.4, Math.round((zoom + delta) * 100) / 100)));
+      } else {
+        setInternalZoom((z) => Math.max(0.8, Math.min(2.4, Math.round((z + delta) * 100) / 100)));
+      }
+    };
+    el.addEventListener('wheel', onNativeWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onNativeWheel);
+  }, [interactivePanZoom, zoom, onZoomChange]);
+
   const handlePointerDown = (e: PointerEvent<SVGSVGElement>) => {
-    if (!interactivePanZoom) return;
+    if (!interactivePanZoom || e.button !== 0) return;
     if ((e.target as Element).closest('[data-map-pin="true"]')) return;
     setIsDragging(true);
     dragStartRef.current = { x: e.clientX, y: e.clientY, ox: pan.x, oy: pan.y };
@@ -86,14 +103,6 @@ export function CityMapSvg({
     setIsDragging(false);
   };
 
-  const handleWheel = (e: React.WheelEvent<SVGSVGElement>) => {
-    if (!interactivePanZoom) return;
-    e.preventDefault();
-    const next = Math.max(0.8, Math.min(2.4, Math.round((zoom + (e.deltaY < 0 ? 0.15 : -0.15)) * 100) / 100));
-    if (onZoomChange) onZoomChange(next);
-    else setInternalZoom(next);
-  };
-
   const focusRequest = focusRequestId
     ? requests.find((r) => r.id === focusRequestId)
     : undefined;
@@ -105,6 +114,7 @@ export function CityMapSvg({
       className={`relative w-full ${heightClass} bg-[#eef4fb] rounded-xl border border-slate-200 overflow-hidden select-none`}
     >
       <svg
+        ref={svgRef}
         viewBox="0 0 1000 640"
         className={`w-full h-full ${
           interactivePanZoom ? (isDragging ? 'cursor-grabbing' : 'cursor-grab') : ''
@@ -113,7 +123,6 @@ export function CityMapSvg({
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
-        onWheel={handleWheel}
         role="img"
         aria-label="Simulated coordination map of Metro Harbor displaying help requests, supply depots, and volunteers"
       >
@@ -354,7 +363,12 @@ export function CityMapSvg({
           {/* Help Request markers (Diamond for Critical, Circle for High/Med/Low) */}
           {showRequests &&
             requests
-              .filter((r) => r.workflowStatus !== 'completed' || selectedPin?.id === r.id)
+              .filter(
+                (r) =>
+                  (r.workflowStatus !== 'completed' &&
+                    r.verificationStatus !== 'declined') ||
+                  (selectedPin?.kind === 'request' && selectedPin.id === r.id)
+              )
               .map((req) => {
                 const isSelected =
                   (selectedPin?.kind === 'request' && selectedPin.id === req.id) ||

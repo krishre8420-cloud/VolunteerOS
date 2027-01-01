@@ -54,7 +54,10 @@ export function RequestsView({
     'all' | 'pending_verify' | 'open' | 'active' | 'completed'
   >('all');
   const [urgencyFilter, setUrgencyFilter] = useState<'all' | UrgencyLevel>('all');
-  const [detailReq, setDetailReq] = useState<HelpRequest | null>(null);
+  const [detailReqId, setDetailReqId] = useState<string | null>(null);
+  const detailReq = detailReqId
+    ? requests.find((r) => r.id === detailReqId) ?? null
+    : null;
 
   // New request form state
   const [title, setTitle] = useState('');
@@ -340,7 +343,7 @@ export function RequestsView({
                   </button>
                   <button
                     type="button"
-                    onClick={() => setDetailReq(req)}
+                    onClick={() => setDetailReqId(req.id)}
                     className="px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 rounded-lg transition-colors whitespace-nowrap"
                   >
                     Details
@@ -540,7 +543,7 @@ export function RequestsView({
       {/* Request details modal */}
       <Modal
         open={Boolean(detailReq)}
-        onClose={() => setDetailReq(null)}
+        onClose={() => setDetailReqId(null)}
         title={detailReq?.title ?? 'Request details'}
         description={
           detailReq
@@ -596,7 +599,7 @@ export function RequestsView({
                 type="button"
                 onClick={() => {
                   onViewOnMap(detailReq.id);
-                  setDetailReq(null);
+                  setDetailReqId(null);
                 }}
                 className="px-4 py-2 text-sm font-medium text-slate-700 border border-slate-200 hover:bg-slate-50 rounded-lg"
               >
@@ -608,7 +611,7 @@ export function RequestsView({
                     type="button"
                     onClick={() => {
                       onMatchRequest(detailReq.id);
-                      setDetailReq(null);
+                      setDetailReqId(null);
                     }}
                     className="px-4 py-2 text-sm font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg"
                   >

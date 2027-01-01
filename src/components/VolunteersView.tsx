@@ -36,7 +36,10 @@ export function VolunteersView({
   const [availFilter, setAvailFilter] = useState<'all' | AvailabilityStatus>('all');
   const [skillFilter, setSkillFilter] = useState<'all' | Skill>('all');
   const [showRegister, setShowRegister] = useState(false);
-  const [selectedVolunteer, setSelectedVolunteer] = useState<Volunteer | null>(null);
+  const [selectedVolunteerId, setSelectedVolunteerId] = useState<string | null>(null);
+  const selectedVolunteer = selectedVolunteerId
+    ? volunteers.find((v) => v.id === selectedVolunteerId) ?? null
+    : null;
 
   // Registration form state
   const [name, setName] = useState('');
@@ -257,7 +260,7 @@ export function VolunteersView({
                       <td className="py-3.5 px-5 text-right whitespace-nowrap">
                         <button
                           type="button"
-                          onClick={() => setSelectedVolunteer(vol)}
+                          onClick={() => setSelectedVolunteerId(vol.id)}
                           className="text-xs font-semibold text-blue-700 hover:text-blue-800 hover:underline"
                         >
                           Details
@@ -432,7 +435,7 @@ export function VolunteersView({
       {/* Volunteer detail modal */}
       <Modal
         open={Boolean(selectedVolunteer)}
-        onClose={() => setSelectedVolunteer(null)}
+        onClose={() => setSelectedVolunteerId(null)}
         title={selectedVolunteer?.name ?? 'Volunteer details'}
         description={
           selectedVolunteer
@@ -511,7 +514,7 @@ export function VolunteersView({
             <div className="flex justify-end pt-2 border-t border-slate-200">
               <button
                 type="button"
-                onClick={() => setSelectedVolunteer(null)}
+                onClick={() => setSelectedVolunteerId(null)}
                 className="px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 rounded-lg"
               >
                 Close

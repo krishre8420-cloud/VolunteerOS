@@ -125,9 +125,8 @@ export function computeVolunteerMatches(
 
 export function formatRelativeTime(isoString: string): string {
   const then = new Date(isoString).getTime();
-  // Anchor against demo timeline if timestamp is in Jan 2027
-  const ref = new Date('2027-01-01T09:45:00Z').getTime();
-  const diffMin = Math.round((ref - then) / 60000);
+  if (Number.isNaN(then)) return '—';
+  const diffMin = Math.max(0, Math.round((Date.now() - then) / 60000));
   if (diffMin < 1) return 'Just now';
   if (diffMin < 60) return `${diffMin}m ago`;
   const diffHours = Math.round(diffMin / 60);

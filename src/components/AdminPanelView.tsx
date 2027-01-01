@@ -53,6 +53,14 @@ export function AdminPanelView({
   const requestById = Object.fromEntries(requests.map((r) => [r.id, r]));
   const depotById = Object.fromEntries(depots.map((d) => [d.id, d]));
 
+  const clearNote = (id: string) =>
+    setNotesById((prev) => {
+      if (!(id in prev)) return prev;
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+
   return (
     <div className="space-y-6">
       {/* Coordinator header & tabs */}
@@ -171,6 +179,10 @@ export function AdminPanelView({
               const depot = depotById[task.depotId];
               const urg = urgencyMeta(task.urgency);
               const note = notesById[task.id] ?? '';
+              const needsVerification = !req || req.verificationStatus !== 'verified';
+              const volOffline = !vol || vol.availability === 'offline';
+              const volAtCapacity = Boolean(vol && vol.activeTasks >= vol.maxTasks);
+              const canApprove = !needsVerification && !volOffline && !volAtCapacity;
               return (
                 <div key={task.id} className="p-6 space-y-4">
                   <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
@@ -218,6 +230,29 @@ export function AdminPanelView({
                     {task.allocatedResources.transport} transport
                   </p>
 
+                  {!canApprove && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-900">
+                      <span>
+                        {needsVerification
+                          ? req?.verificationStatus === 'pending'
+                            ? `Request ${task.requestId} must be verified before approving this assignment.`
+                            : `Request ${task.requestId} is not verified and cannot be dispatched.`
+                          : volOffline
+                            ? `${vol?.name ?? 'Assigned volunteer'} is currently offline.`
+                            : `${vol?.name ?? 'Assigned volunteer'} is at maximum concurrent task capacity (${vol?.activeTasks}/${vol?.maxTasks}).`}
+                      </span>
+                      {req?.verificationStatus === 'pending' && (
+                        <button
+                          type="button"
+                          onClick={() => onVerifyRequest(req.id)}
+                          className="font-semibold text-amber-950 underline hover:text-blue-800 whitespace-nowrap"
+                        >
+                          Verify Request First
+                        </button>
+                      )}
+                    </div>
+                  )}
+
                   <div className="flex flex-col sm:flex-row sm:items-center gap-3">
                     <input
                       type="text"
@@ -231,7 +266,10 @@ export function AdminPanelView({
                     <div className="flex items-center gap-2 shrink-0">
                       <button
                         type="button"
-                        onClick={() => onRejectProposal(task.id, note)}
+                        onClick={() => {
+                          onRejectProposal(task.id, note);
+                          clearNote(task.id);
+                        }}
                         className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-red-700 bg-white border border-red-200 hover:bg-red-50 rounded-lg whitespace-nowrap"
                       >
                         <X className="h-3.5 w-3.5" />
@@ -239,8 +277,13 @@ export function AdminPanelView({
                       </button>
                       <button
                         type="button"
-                        onClick={() => onApproveProposal(task.id, note)}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg whitespace-nowrap"
+                        disabled={!canApprove}
+                        onClick={() => {
+                          if (!canApprove) return;
+                          onApproveProposal(task.id, note);
+                          clearNote(task.id);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed rounded-lg whitespace-nowrap"
                       >
                         <Check className="h-3.5 w-3.5" />
                         Approve &amp; Reserve Supplies
@@ -325,14 +368,20 @@ export function AdminPanelView({
                     <div className="flex items-center gap-2 shrink-0">
                       <button
                         type="button"
-                        onClick={() => onDeclineRequest(req.id, note)}
+                        onClick={() => {
+                          onDeclineRequest(req.id, note);
+                          clearNote(req.id);
+                        }}
                         className="px-3.5 py-2 text-xs font-semibold text-red-700 bg-white border border-red-200 hover:bg-red-50 rounded-lg whitespace-nowrap"
                       >
                         Decline
                       </button>
                       <button
                         type="button"
-                        onClick={() => onVerifyRequest(req.id, note)}
+                        onClick={() => {
+                          onVerifyRequest(req.id, note);
+                          clearNote(req.id);
+                        }}
                         className="px-4 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg whitespace-nowrap"
                       >
                         Verify Request

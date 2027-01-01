@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, CheckCircle2 } from 'lucide-react';
 import {
+  AssignmentTask,
   HelpRequest,
   NavSection,
   SupplyDepot,
@@ -19,6 +20,7 @@ interface MatchingViewProps {
   requests: HelpRequest[];
   volunteers: Volunteer[];
   depots: SupplyDepot[];
+  tasks: AssignmentTask[];
   initialRequestId?: string;
   onProposeAssignment: (input: {
     requestId: string;
@@ -33,19 +35,27 @@ export function MatchingView({
   requests,
   volunteers,
   depots,
+  tasks,
   initialRequestId,
   onProposeAssignment,
   onNavigate,
 }: MatchingViewProps) {
-  const matchableRequests = useMemo(
-    () =>
-      requests.filter(
+  const matchableRequests = useMemo(() => {
+    const rank: Record<HelpRequest['workflowStatus'], number> = {
+      open: 0,
+      proposal_pending: 1,
+      assigned: 2,
+      in_progress: 3,
+      completed: 4,
+    };
+    return requests
+      .filter(
         (r) =>
           r.verificationStatus !== 'declined' &&
           r.workflowStatus !== 'completed'
-      ),
-    [requests]
-  );
+      )
+      .sort((a, b) => rank[a.workflowStatus] - rank[b.workflowStatus]);
+  }, [requests]);
 
   const [selectedRequestId, setSelectedRequestId] = useState<string>(
     initialRequestId ||
@@ -59,10 +69,23 @@ export function MatchingView({
   useEffect(() => {
     if (initialRequestId && matchableRequests.some((r) => r.id === initialRequestId)) {
       setSelectedRequestId(initialRequestId);
+    } else if (
+      matchableRequests.length > 0 &&
+      !matchableRequests.some((r) => r.id === selectedRequestId)
+    ) {
+      setSelectedRequestId(
+        matchableRequests.find((r) => r.workflowStatus === 'open')?.id ||
+          matchableRequests[0].id
+      );
     }
-  }, [initialRequestId, matchableRequests]);
+  }, [initialRequestId, matchableRequests, selectedRequestId]);
 
   const selectedRequest = matchableRequests.find((r) => r.id === selectedRequestId);
+  const existingActiveTask = selectedRequest
+    ? tasks.find(
+        (t) => t.requestId === selectedRequest.id && t.status !== 'completed'
+      )
+    : undefined;
 
   const recommendations = useMemo(() => {
     if (!selectedRequest) return [];
@@ -178,18 +201,22 @@ export function MatchingView({
             </div>
           )}
 
-          {selectedRequest?.workflowStatus === 'proposal_pending' && (
+          {existingActiveTask && (
             <div className="px-4 py-3 bg-blue-50 border border-blue-200 rounded-lg flex flex-wrap items-center justify-between gap-2 text-xs text-blue-900">
               <span className="inline-flex items-center gap-1.5 font-medium">
                 <CheckCircle2 className="h-4 w-4 text-blue-700 shrink-0" />
-                An assignment proposal for this request is already awaiting coordinator approval.
+                {existingActiveTask.status === 'pending'
+                  ? `Proposal ${existingActiveTask.id} for this request is awaiting coordinator approval.`
+                  : `Task ${existingActiveTask.id} is already active for this request (${existingActiveTask.status.replace('_', ' ')}).`}
               </span>
               <button
                 type="button"
-                onClick={() => onNavigate('admin')}
+                onClick={() =>
+                  onNavigate(existingActiveTask.status === 'pending' ? 'admin' : 'tasks')
+                }
                 className="inline-flex items-center gap-1 font-semibold underline hover:text-blue-950 whitespace-nowrap"
               >
-                Review in Admin
+                {existingActiveTask.status === 'pending' ? 'Review in Admin' : 'View in Tasks'}
                 <ArrowRight className="h-3.5 w-3.5" />
               </button>
             </div>
@@ -260,23 +287,51 @@ export function MatchingView({
                             match score
                           </p>
                         </div>
-                        <button
-                          type="button"
-                          disabled={!selectedRequest || volunteer.availability === 'offline'}
-                          onClick={() => {
-                            if (!selectedRequest) return;
-                            onProposeAssignment({
-                              requestId: selectedRequest.id,
-                              volunteerId: volunteer.id,
-                              matchScore: match.totalScore,
-                              note: proposalNote,
-                            });
-                            setProposalNote('');
-                          }}
-                          className="px-3.5 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed rounded-lg transition-colors whitespace-nowrap"
-                        >
-                          Propose Assignment
-                        </button>
+                        {(() => {
+                          const isOffline = volunteer.availability === 'offline';
+                          const isFull = !match.hasCapacity;
+                          const isDisabled =
+                            !selectedRequest ||
+                            isOffline ||
+                            isFull ||
+                            Boolean(existingActiveTask);
+                          const label = existingActiveTask
+                            ? existingActiveTask.status === 'pending'
+                              ? 'Approval Pending'
+                              : 'Already Assigned'
+                            : isOffline
+                              ? 'Offline'
+                              : isFull
+                                ? 'At Capacity'
+                                : 'Propose Assignment';
+                          const title = existingActiveTask
+                            ? 'A task already exists for this request.'
+                            : isOffline
+                              ? 'Volunteer is offline.'
+                              : isFull
+                                ? 'Volunteer is at maximum concurrent task capacity.'
+                                : undefined;
+                          return (
+                            <button
+                              type="button"
+                              disabled={isDisabled}
+                              title={title}
+                              onClick={() => {
+                                if (!selectedRequest || isDisabled) return;
+                                onProposeAssignment({
+                                  requestId: selectedRequest.id,
+                                  volunteerId: volunteer.id,
+                                  matchScore: match.totalScore,
+                                  note: proposalNote,
+                                });
+                                setProposalNote('');
+                              }}
+                              className="px-3.5 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed rounded-lg transition-colors whitespace-nowrap"
+                            >
+                              {label}
+                            </button>
+                          );
+                        })()}
                       </div>
                     </div>
 

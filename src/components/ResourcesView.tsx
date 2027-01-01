@@ -1,7 +1,8 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { ArrowLeftRight, Minus, Plus } from 'lucide-react';
 import { ResourceCategory, ResourceItem, SupplyDepot } from '../types';
 import { RESOURCE_META } from '../data/seedData';
+import type { ActionResult } from '../hooks/useVolunteerOSStore';
 import { Modal } from './Modal';
 
 interface ResourcesViewProps {
@@ -13,7 +14,7 @@ interface ResourcesViewProps {
     fromDepotId: string;
     toDepotId: string;
     quantity: number;
-  }) => boolean;
+  }) => ActionResult;
 }
 
 const CATEGORIES: ResourceCategory[] = ['food', 'water', 'blankets', 'transport'];
@@ -45,6 +46,20 @@ export function ResourcesView({
     () => Object.fromEntries(depots.map((d) => [d.id, d])),
     [depots]
   );
+
+  useEffect(() => {
+    if (resources.length > 0 && !resources.some((r) => r.id === restockId)) {
+      setRestockId(resources[0].id);
+    }
+  }, [resources, restockId]);
+
+  const sourceTransferItem = useMemo(
+    () => resources.find((r) => r.depotId === fromDepot && r.category === transferCat),
+    [resources, fromDepot, transferCat]
+  );
+  const sourceTransferAvailable = sourceTransferItem
+    ? Math.max(0, sourceTransferItem.stock - sourceTransferItem.reserved)
+    : 0;
 
   const summaryByCat = useMemo(
     () =>
@@ -107,14 +122,14 @@ export function ResourcesView({
       );
       return;
     }
-    const ok = onTransfer({
+    const res = onTransfer({
       category: transferCat,
       fromDepotId: fromDepot,
       toDepotId: toDepot,
-      quantity: transferQty,
+      quantity: Math.max(1, Math.floor(transferQty)),
     });
-    if (!ok) {
-      setTransferError('Unable to complete transfer. Check available quantities.');
+    if (!res.ok) {
+      setTransferError(res.error ?? 'Unable to complete transfer. Check available quantities.');
       return;
     }
     setTransferError('');
@@ -288,8 +303,13 @@ export function ResourcesView({
                           type="button"
                           onClick={() => onAdjustStock(item.id, -step, 'Manual count adjustment')}
                           aria-label={`Decrease ${item.name} by ${step}`}
-                          disabled={item.stock === 0}
-                          className="p-1.5 text-slate-700 border border-slate-200 rounded-md hover:bg-slate-100 disabled:opacity-40"
+                          disabled={item.stock <= item.reserved}
+                          title={
+                            item.stock <= item.reserved
+                              ? `Cannot reduce below ${item.reserved} reserved ${item.unit}`
+                              : undefined
+                          }
+                          className="p-1.5 text-slate-700 border border-slate-200 rounded-md hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed"
                         >
                           <Minus className="h-3.5 w-3.5" />
                         </button>
@@ -431,12 +451,19 @@ export function ResourcesView({
             </label>
           </div>
           <label className="block">
-            <span className="text-xs font-medium text-slate-700">Quantity to transfer</span>
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="text-xs font-medium text-slate-700">Quantity to transfer</span>
+              <span className="text-xs text-slate-500 font-mono tabular-nums">
+                {sourceTransferItem
+                  ? `${sourceTransferAvailable} ${sourceTransferItem.unit} available`
+                  : 'No stock at source'}
+              </span>
+            </div>
             <input
               type="number"
               min={1}
               value={transferQty}
-              onChange={(e) => setTransferQty(Math.max(1, Number(e.target.value) || 1))}
+              onChange={(e) => setTransferQty(Math.max(1, Math.floor(Number(e.target.value) || 1)))}
               className="mt-1 w-full px-3 py-2 text-sm font-mono tabular-nums border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
             />
           </label>

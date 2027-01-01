@@ -39,11 +39,17 @@ export function MapView({
   const [showLinks, setShowLinks] = useState(true);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
+  const defaultReq =
+    requests.find(
+      (r) =>
+        r.workflowStatus !== 'completed' &&
+        r.verificationStatus !== 'declined'
+    ) ?? requests[0];
   const [selectedPin, setSelectedPin] = useState<MapPinSelection | null>(
     initialRequestId
       ? { kind: 'request', id: initialRequestId }
-      : requests[0]
-        ? { kind: 'request', id: requests[0].id }
+      : defaultReq
+        ? { kind: 'request', id: defaultReq.id }
         : null
   );
 
@@ -79,7 +85,15 @@ export function MapView({
               onChange={(e) => setShowRequests(e.target.checked)}
               className="h-4 w-4 rounded border-slate-300 text-blue-700 focus:ring-blue-600"
             />
-            Help requests ({requests.filter((r) => r.workflowStatus !== 'completed').length})
+            Help requests (
+            {
+              requests.filter(
+                (r) =>
+                  r.workflowStatus !== 'completed' &&
+                  r.verificationStatus !== 'declined'
+              ).length
+            }
+            )
           </label>
           <label className="inline-flex items-center gap-2 cursor-pointer whitespace-nowrap">
             <input
@@ -383,7 +397,11 @@ export function MapView({
             </p>
             <ul className="space-y-1 max-h-44 overflow-y-auto">
               {requests
-                .filter((r) => r.workflowStatus !== 'completed')
+                .filter(
+                  (r) =>
+                    r.workflowStatus !== 'completed' &&
+                    r.verificationStatus !== 'declined'
+                )
                 .map((r) => (
                   <li key={r.id}>
                     <button
